@@ -16,7 +16,7 @@ def test_scan_active_card_allows(client, card):
     assert body["decision"] == "allow"
     assert body["reason"] == "ok"
     assert body["card_id"] == card["id"]
-    assert body["user_name"] == "Ivan"
+    assert body["user_name"] == "Jake"
 
     [event] = _events(client)
     assert event["id"] == body["event_id"]

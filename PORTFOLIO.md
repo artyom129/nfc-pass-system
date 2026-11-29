@@ -8,7 +8,7 @@ NFC Access Pass System with Role-Based Staff Console
 
 Built a full-stack NFC access-control demo: a FastAPI service decides at the gate whether a card may pass, stores every attempt, and a Next.js console lets staff manage people and cards and read the log. A phone running Chrome on Android reads real NFC cards over Web NFC and acts as the gate reader, showing a full-screen allow or deny with a haptic buzz.
 
-Staff sign in with a login and password. Admins get the whole console; guards get only the log and the scanner. The whole interface is available in English, Russian and Kazakh, with light and dark themes that follow the system setting.
+Staff sign in with a login and password. Admins get the whole console; guards get only the log and the scanner. The whole interface is available in English, Russian and Kazakh, as a dark gate console that leads with the last pass and a 24-hour chart.
 
 ## Key capabilities
 

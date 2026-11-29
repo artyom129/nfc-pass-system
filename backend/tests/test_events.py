@@ -26,7 +26,7 @@ def test_export_csv_respects_filters(client, card):
     assert lines[0] == "time_utc,gate,uid,person,decision,reason"
     assert len(lines) == 3
     assert lines[1].split(",")[1:] == ["gate-2", "DEADBEEF", "", "deny", "unknown_card"]
-    assert lines[2].split(",")[1:] == ["gate-1", "04A1B2C3", "Ivan", "allow", "ok"]
+    assert lines[2].split(",")[1:] == ["gate-1", "04A1B2C3", "Jake", "allow", "ok"]
 
     only_allowed = client.get("/events/export.csv", params={"decision": "allow"}, headers=GUARD)
     assert len(only_allowed.content.decode("utf-8-sig").strip().splitlines()) == 2
@@ -80,7 +80,7 @@ def test_events_filter_by_decision_and_owner_name(client, card):
 
     allowed = client.get("/events", params={"decision": "allow"}, headers=ADMIN).json()
     assert allowed["total"] == 1
-    assert allowed["items"][0]["user_name"] == "Ivan"
+    assert allowed["items"][0]["user_name"] == "Jake"
 
     denied = client.get("/events", params={"decision": "deny"}, headers=ADMIN).json()
     assert denied["total"] == 1

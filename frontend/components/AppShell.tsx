@@ -35,6 +35,28 @@ export function LanguageSwitch() {
   );
 }
 
+export function Brand({ href }: { href?: string }) {
+  const inner = (
+    <>
+      <span className="brand-mark">
+        <IconNfc size={18} />
+      </span>
+      <strong>NFC Pass</strong>
+    </>
+  );
+  return href ? (
+    <Link href={href} className="brand">
+      {inner}
+    </Link>
+  ) : (
+    <span className="brand">{inner}</span>
+  );
+}
+
+/**
+ * The console frame: one bar across the top (brand, sections, language, who's on shift)
+ * and the page underneath. On a phone the sections move to a tab bar at the bottom.
+ */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const { ready, user, signOut } = useAuth();
@@ -59,25 +81,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="shell">
-      <aside className="side">
-        <Link href={homeFor(user.role)} className="brand">
-          <span className="brand-mark">
-            <IconNfc size={18} />
-          </span>
-          <span>
-            <strong>NFC Pass</strong>
-            <small>{t.nav.tagline}</small>
-          </span>
-        </Link>
-        <nav className="side-nav">
+      <header className="topbar">
+        <Brand href={homeFor(user.role)} />
+
+        <nav className="top-nav">
           {nav.map(({ href, key, Icon }) => (
             <Link key={href} href={href} className={isActive(href) ? "active" : ""}>
-              <Icon />
+              <Icon size={18} />
               {t.nav[key]}
             </Link>
           ))}
         </nav>
-        <div className="side-foot">
+
+        <div className="top-right">
           <LanguageSwitch />
           <div className="whoami">
             <span className="whoami-avatar" aria-hidden>
@@ -92,24 +108,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </div>
-      </aside>
-
-      <header className="mobile-top">
-        <Link href={homeFor(user.role)} className="brand">
-          <span className="brand-mark">
-            <IconNfc size={16} />
-          </span>
-          <strong>NFC Pass</strong>
-        </Link>
-        <div className="mobile-actions">
-          <LanguageSwitch />
-          <button type="button" className="whoami-out" onClick={signOut} title={t.auth.signOut} aria-label={t.auth.signOut}>
-            <IconLogout size={18} />
-          </button>
-        </div>
       </header>
 
-      <main className="content">{children}</main>
+      {/* Keyed by path so each page plays its short entrance when you switch to it. */}
+      <main className="content" key={path}>
+        {children}
+      </main>
 
       <nav className="tabbar" style={{ gridTemplateColumns: `repeat(${nav.length}, 1fr)` }}>
         {nav.map(({ href, key, Icon }) => (

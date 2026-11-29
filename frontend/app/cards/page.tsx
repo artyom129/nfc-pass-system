@@ -150,9 +150,7 @@ export default function CardsPage() {
           <ul className="rows">
             {shown.map((c) => (
               <li key={c.id} className={`row card-row ${c.status}`}>
-                <span className="card-chip" aria-hidden>
-                  <IconCard size={20} />
-                </span>
+                <span className="mini-pass" aria-hidden />
                 <div className="row-main">
                   <strong className="mono">{c.uid}</strong>
                   <span className="muted">

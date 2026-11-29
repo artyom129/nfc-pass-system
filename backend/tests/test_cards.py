@@ -9,7 +9,7 @@ def test_create_card_normalizes_uid(client, student_id):
     body = r.json()
     assert body["uid"] == "04A1B2C3D4"
     assert body["status"] == "active"
-    assert body["user_name"] == "Ivan"
+    assert body["user_name"] == "Jake"
 
 
 @pytest.mark.parametrize("headers,status", [({}, 401), (GUARD, 403)])

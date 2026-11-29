@@ -153,7 +153,9 @@ export default function ScannerPage() {
         {t.scanner.gateHint}
       </p>
 
-      <div className="pad-wrap">
+      {/* Looks like the wall unit on purpose: the LED strip on top mirrors the result. */}
+      <div className={`reader ${padState}`}>
+        <span className="reader-led" />
         <button
           type="button"
           className={`pad ${padState}`}
@@ -188,6 +190,10 @@ export default function ScannerPage() {
             )}
           </span>
         </button>
+        <span className="reader-foot">
+          <IconGate size={14} />
+          {gate.trim() || "–"}
+        </span>
         {nfc === "scanning" && (
           <button type="button" className="btn ghost stop" onClick={stopNfc}>
             {t.scanner.stop}
@@ -234,9 +240,7 @@ export default function ScannerPage() {
           <ul>
             {history.map((h) => (
               <li key={h.event_id}>
-                <span className={`event-dot ${h.decision}`}>
-                  {h.decision === "allow" ? <IconCheck size={14} /> : <IconX size={14} />}
-                </span>
+                <span className={`event-tick ${h.decision}`} role="img" aria-label={t.decision[h.decision]} />
                 <span className="grow">{h.user_name ?? t.scanner.unknownPerson}</span>
                 <span className="mono muted">{h.uid}</span>
               </li>

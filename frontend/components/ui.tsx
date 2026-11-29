@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { AccessEvent, ApiError } from "@/lib/api";
 import { Dict, useI18n } from "@/lib/i18n";
-import { IconCheck, IconGate, IconX } from "./icons";
+import { IconCheck, IconX } from "./icons";
 
 export function PageHeader({
   title,
@@ -57,35 +57,31 @@ export function FlashLine({ flash }: { flash: Flash }) {
   );
 }
 
+/**
+ * One pass, read left to right the way a guard scans it: verdict, who, which gate, when.
+ * The verdict is a thin coloured tick rather than an icon, so a column of them reads at a glance.
+ */
 export function EventRow({ ev, unknownLabel }: { ev: AccessEvent; unknownLabel: string }) {
   const { t, relative, dateTime } = useI18n();
-  const ok = ev.decision === "allow";
   return (
-    <li className="event">
-      <span className={`event-dot ${ev.decision}`} aria-label={t.decision[ev.decision]}>
-        {ok ? <IconCheck size={16} /> : <IconX size={16} />}
-      </span>
+    <li className={`event ${ev.decision}`}>
+      <span className="event-tick" role="img" aria-label={t.decision[ev.decision]} />
       <div className="event-main">
         <div className="event-who">
           {ev.user_name ?? <span className="muted">{unknownLabel}</span>}
         </div>
         <div className="event-meta">
           <span className="mono">{ev.uid}</span>
-          {/* The name line already says "unknown card", so don't repeat the reason. */}
-          {ev.reason !== "unknown_card" && (
+          {/* Only a refusal needs words; an unknown card already says so on the name line. */}
+          {ev.decision === "deny" && ev.reason !== "unknown_card" && (
             <span className={`event-reason ${ev.decision}`}>{t.reason[ev.reason]}</span>
           )}
         </div>
       </div>
-      <div className="event-side">
-        <span className="chip">
-          <IconGate size={14} />
-          {ev.reader_id}
-        </span>
-        <time dateTime={ev.created_at} title={dateTime(ev.created_at)}>
-          {relative(ev.created_at)}
-        </time>
-      </div>
+      <span className="event-gate mono">{ev.reader_id}</span>
+      <time className="event-time" dateTime={ev.created_at} title={dateTime(ev.created_at)}>
+        {relative(ev.created_at)}
+      </time>
     </li>
   );
 }

@@ -54,7 +54,7 @@ def client():
 
 @pytest.fixture
 def student_id(client) -> int:
-    r = client.post("/users", json={"name": "Ivan", "role": "student"}, headers=ADMIN)
+    r = client.post("/users", json={"name": "Jake", "role": "student"}, headers=ADMIN)
     assert r.status_code == 201
     return r.json()["id"]
 

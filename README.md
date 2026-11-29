@@ -28,19 +28,41 @@ A college or office turnstile runs the same loop every time: a card is tapped, a
 
 It is a portfolio demo. Everything was exercised on my own test cards, and it never touches a real turnstile.
 
+## 🆕 What's new in this version
+
+The staff screens are now a gate console: one dark surface, figures big enough to read from across the booth, and the reader's green light as the only accent colour.
+
+| What | How it works now |
+|---|---|
+| Console frame | One bar across the top holds the brand, the sections, the language switch and whoever is on shift. The open section is lit from below by a lime strip, the same light as a reader's LED. On a phone the sections move to a tab bar at the bottom |
+| Last pass | The overview opens with the most recent tap: allowed or denied, the person's name in large type, the gate, how long ago, and their pass card drawn beside it. Each new tap swaps in with a short drop of the card |
+| The day at a glance | Allowed and denied today, active and blocked cards, on one 2 × 2 board in large monospaced figures |
+| 24-hour chart | One bar per hour for the last day. Allowed passes are grey, denials sit on top in red, and the current hour carries the LED dot |
+| Gates | Every gate that reported in the last day, with its allowed / denied count, a share bar and the time of its last pass. The getting-started checklist shows only until the first card is tapped |
+| Booth clock | The overview header has a live clock and date in the interface language |
+| Access log | Each row starts with a thin green or red tick, and gate and time sit in fixed columns, so the log reads straight down. A reason is written out only for refusals |
+| Cards | Each card in the list is drawn as a small pass. A blocked one turns grey with a red edge |
+| Scanner | The tap area is drawn as a wall reader whose LED strip turns green or red together with the answer |
+| Sign-in | The right half shows a pass card settling onto a reader, and the reader's light turns green a moment later |
+| Look | Graphite surfaces split by hairlines, Geologica for text and JetBrains Mono for figures (both cover Russian and Kazakh letters). The console stays dark in every OS theme |
+| Motion | One easing curve for the whole app: a page rises in once, buttons press in slightly, the chart and gate bars grow once. With reduced motion on, everything settles at once |
+| Demo data | `python -m app.seed` writes about 50 passes spread over a school day in local time: a morning rush, lunch, the evening and a quiet night |
+
+![Sign-in](docs/screenshots/login-en.png)
+
 ## ✨ What it does
 
 | | Feature |
 |---|---|
 | Sign-in | Staff sign in with a login and password; admins get the whole console, guards get the log and the scanner |
-| Overview | Today's allowed and denied passes, active and blocked cards, the latest taps, and a three-step getting-started checklist |
+| Overview | The last pass with the person's card, today's allowed and denied passes, active and blocked cards, a 24-hour chart, activity per gate and the latest taps |
 | People | Add students, guards and admins (staff get a console login), search the list, and see how many cards each person holds |
 | Cards | Register a card UID to a person, block it, unblock it; duplicates and malformed UIDs get a plain-language message |
 | Gate decision | `POST /scan` answers `allow` or `deny` with a reason: `ok`, `unknown_card`, `blocked` |
 | Access log | Every scan is stored, unknown cards included; filter by result, gate and date, watch it refresh live, and export to CSV |
 | Scanner | Android Chrome reads the card over Web NFC and shows a full-screen green or red answer with a haptic buzz and a session history; every other device types the UID by hand |
 | Languages | English, Russian and Kazakh, remembered between visits, with the browser language as the first guess |
-| Themes | Light and dark follow the system setting, and the layout holds from a 360 px phone to a desktop |
+| Look | A dark graphite console in every OS theme; the layout holds from a 360 px phone to a desktop |
 
 <p align="center">
   <img src="docs/screenshots/scanner-allow-ru.png" alt="Scanner: access granted" width="260">
@@ -52,7 +74,7 @@ It is a portfolio demo. Everything was exercised on my own test cards, and it ne
 
 ![Cards](docs/screenshots/cards-en.png)
 
-![Dark theme](docs/screenshots/overview-ru-dark.png)
+![People](docs/screenshots/people-en.png)
 
 ## 🏗️ Architecture
 
@@ -83,7 +105,7 @@ backend/
   tests/               pytest, in-memory SQLite per test
 frontend/
   app/                 login, overview, people, cards, log, scanner pages
-  components/          app shell (sidebar / mobile tab bar), icons, shared UI
+  components/          app shell (top bar / phone tab bar), pass card, day chart, icons, shared UI
   lib/api.ts           typed API client (carries the session token)
   lib/auth.tsx         session, sign-in / sign-out, which pages each role may open
   lib/i18n.tsx         EN / RU / KZ dictionaries and formatting
@@ -127,7 +149,7 @@ TOKEN=$(curl -s -X POST localhost:8000/auth/login -H "Content-Type: application/
 
 curl -X POST localhost:8000/scan -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
      -d '{"uid":"04:a1:b2:c3:d4:e5:f6","reader_id":"main-gate"}'
-# {"decision":"allow","reason":"ok","event_id":8,"card_id":1,"user_name":"Aigerim Nurlanova"}
+# {"decision":"allow","reason":"ok","event_id":8,"card_id":1,"user_name":"Emily Carter"}
 ```
 
 ## 🚀 Run it locally
@@ -147,7 +169,7 @@ pip install -r requirements-dev.txt
 # set SECRET_KEY=<long random string>   (otherwise sessions end on every restart)
 
 alembic upgrade head
-python -m app.seed                # 5 people, 4 cards, a few passes; logins admin/admin12345, guard/guard12345
+python -m app.seed                # 5 people, 4 cards, about 50 passes over the last day; logins admin/admin12345, guard/guard12345
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -201,6 +223,6 @@ Python · FastAPI · SQLAlchemy 2 · Alembic · psycopg · PostgreSQL · pytest 
 
 <div align="center">
 
-*Developed by [Artyom Koncha](https://github.com/artyom129). MIT license.*
+*Developed by [Koncha Artyom](https://github.com/artyom129). MIT license.*
 
 </div>
