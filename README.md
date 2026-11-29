@@ -13,6 +13,7 @@
 ![pytest](https://img.shields.io/badge/pytest-48%20tests-0A9EDC?logo=pytest&logoColor=white)
 ![i18n](https://img.shields.io/badge/UI-EN%20·%20RU%20·%20KZ-c8f25a)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
+![Version](https://img.shields.io/badge/version-0.2-c8f25a)
 
 **Language:** **English** · [Русский](README.ru.md) · [Қазақша](README.kk.md)
 
@@ -28,27 +29,36 @@ A college or office turnstile runs the same loop every time: a card is tapped, a
 
 It is a portfolio demo. Everything was exercised on my own test cards, and it never touches a real turnstile.
 
-## 🆕 What's new in this version
+## 📝 Changelog
 
-The staff screens are now a gate console: one dark surface, figures big enough to read from across the booth, and the reader's green light as the only accent colour.
+<details open>
+<summary><b>v0.2</b> · gate console redesign</summary>
 
-| What | How it works now |
-|---|---|
-| Console frame | One bar across the top holds the brand, the sections, the language switch and whoever is on shift. The open section is lit from below by a lime strip, the same light as a reader's LED. On a phone the sections move to a tab bar at the bottom |
-| Last pass | The overview opens with the most recent tap: allowed or denied, the person's name in large type, the gate, how long ago, and their pass card drawn beside it. Each new tap swaps in with a short drop of the card |
-| The day at a glance | Allowed and denied today, active and blocked cards, on one 2 × 2 board in large monospaced figures |
-| 24-hour chart | One bar per hour for the last day. Allowed passes are grey, denials sit on top in red, and the current hour carries the LED dot |
-| Gates | Every gate that reported in the last day, with its allowed / denied count, a share bar and the time of its last pass. The getting-started checklist shows only until the first card is tapped |
-| Booth clock | The overview header has a live clock and date in the interface language |
-| Access log | Each row starts with a thin green or red tick, and gate and time sit in fixed columns, so the log reads straight down. A reason is written out only for refusals |
-| Cards | Each card in the list is drawn as a small pass. A blocked one turns grey with a red edge |
-| Scanner | The tap area is drawn as a wall reader whose LED strip turns green or red together with the answer |
-| Sign-in | The right half shows a pass card settling onto a reader, and the reader's light turns green a moment later |
-| Look | Graphite surfaces split by hairlines, Geologica for text and JetBrains Mono for figures (both cover Russian and Kazakh letters). The console stays dark in every OS theme |
-| Motion | One easing curve for the whole app: a page rises in once, buttons press in slightly, the chart and gate bars grow once. With reduced motion on, everything settles at once |
-| Demo data | `python -m app.seed` writes about 50 passes spread over a school day in local time: a morning rush, lunch, the evening and a quiet night |
+<br>
 
-![Sign-in](docs/screenshots/login-en.png)
+- The overview opens with the last pass: name, verdict, gate and the person's pass card drawn beside it
+- Today's figures on one 2 × 2 board, a 24-hour chart by hour and activity per gate
+- A top bar instead of the sidebar, and a live booth clock on the overview
+- Access log rows start with a green or red tick, with gate and time in aligned columns
+- Cards are drawn as mini passes, and the scanner as a wall reader with an LED
+- The sign-in screen shows a card settling onto a reader
+- Dark graphite look, Geologica and JetBrains Mono, short one-time animations
+- Demo data with American names and about 50 passes over a school day
+
+</details>
+
+<details>
+<summary><b>v0.1</b> · first release</summary>
+
+<br>
+
+- FastAPI service that answers allow or deny for a card UID and logs every attempt
+- Staff sign-in with admin and guard roles
+- People, cards, and an access log with filters and CSV export
+- Web NFC scanner on Android Chrome, manual UID entry everywhere else
+- English, Russian and Kazakh interface
+
+</details>
 
 ## ✨ What it does
 
@@ -64,17 +74,26 @@ The staff screens are now a gate console: one dark surface, figures big enough t
 | Languages | English, Russian and Kazakh, remembered between visits, with the browser language as the first guess |
 | Look | A dark graphite console in every OS theme; the layout holds from a 360 px phone to a desktop |
 
+## 📸 Screens
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/login-en.png" alt="Sign-in"></td>
+    <td width="50%"><img src="docs/screenshots/cards-en.png" alt="Cards"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/people-en.png" alt="People"></td>
+    <td width="50%"><img src="docs/screenshots/overview-ru.png" alt="Overview in Russian"></td>
+  </tr>
+</table>
+
 <p align="center">
-  <img src="docs/screenshots/scanner-allow-ru.png" alt="Scanner: access granted" width="260">
+  <img src="docs/screenshots/scanner-allow-ru.png" alt="Scanner: access granted" width="220">
   &nbsp;
-  <img src="docs/screenshots/scanner-deny-ru.png" alt="Scanner: card blocked" width="260">
+  <img src="docs/screenshots/scanner-deny-ru.png" alt="Scanner: card blocked" width="220">
   &nbsp;
-  <img src="docs/screenshots/log-kk-mobile.png" alt="Access log in Kazakh on a phone" width="260">
+  <img src="docs/screenshots/log-kk-mobile.png" alt="Access log in Kazakh on a phone" width="220">
 </p>
-
-![Cards](docs/screenshots/cards-en.png)
-
-![People](docs/screenshots/people-en.png)
 
 ## 🏗️ Architecture
 
