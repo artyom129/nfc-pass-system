@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import Enum, ForeignKey, String
+from sqlalchemy import Enum, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base, UTCDateTime, utcnow
@@ -43,6 +43,8 @@ class User(Base):
     # Only staff who sign in to the console have these; students just carry cards.
     login: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
     password_hash: Mapped[str | None] = mapped_column(String(255))
+    # Part of every session token; bumping it revokes all of this user's sessions.
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     cards: Mapped[list["Card"]] = relationship(back_populates="user")
 

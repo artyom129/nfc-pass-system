@@ -1,6 +1,6 @@
 import os
 
-os.environ.setdefault("SECRET_KEY", "test-secret-key")  # before app modules read config
+os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-long-enough-1234")  # before app modules read config
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +12,8 @@ from app import models  # noqa: F401
 from app.db import Base, get_db
 from app.main import create_app
 from app.models import Role, User
-from app.routers.auth import _login_limiter
+from app.routers.auth import _account_limiter, _login_limiter
+from app.routers.scan import _scan_limiter
 from app.security import create_token, hash_password
 
 # Every test database starts with these two staff accounts, so their ids are always 1 and 2.
@@ -23,7 +24,9 @@ GUARD = {"Authorization": f"Bearer {create_token(GUARD_ID)[0]}"}
 
 @pytest.fixture
 def client():
-    _login_limiter.clear()  # the limiter is a process-wide global; start each test fresh
+    # The limiters are process-wide globals; start each test fresh.
+    for limiter in (_login_limiter, _account_limiter, _scan_limiter):
+        limiter.clear()
     # Isolated in-memory database per test; never touches the real DATABASE_URL.
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool

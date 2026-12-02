@@ -23,13 +23,42 @@ def normalize_uid(value: str) -> str:
 
 Uid = Annotated[str, AfterValidator(normalize_uid)]
 
+# Control and invisible formatting characters (incl. bidi overrides used to disguise text).
+_UNSAFE_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+# Gate ids: letters/digits (any script), then letters, digits, space, '.', '_' or '-'.
+_READER_ID = re.compile(r"^[^\W_][\w .-]*$")
+
+
+def clean_text(value: str) -> str:
+    value = value.strip()
+    if _UNSAFE_CHARS.search(value):
+        raise ValueError("must not contain control or invisible characters")
+    if not value:
+        raise ValueError("must not be blank")
+    return value
+
+
+def check_reader_id(value: str) -> str:
+    value = value.strip()
+    if not _READER_ID.fullmatch(value):
+        raise ValueError("reader_id must start with a letter or digit and use only letters, digits, space, . _ -")
+    return value
+
+
+CleanText = Annotated[str, AfterValidator(clean_text)]
+ReaderId = Annotated[str, AfterValidator(check_reader_id)]
+DbId = Annotated[int, Field(gt=0, le=2**31 - 1)]
+Password = Annotated[str, Field(min_length=8, max_length=128)]
+
 
 class UserCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
+    model_config = ConfigDict(extra="forbid")
+
+    name: CleanText = Field(min_length=1, max_length=120)
     role: Role
     # Staff (guard/admin) may get a console login; students only carry cards.
     login: str | None = Field(default=None, min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9._-]+$")
-    password: str | None = Field(default=None, min_length=8, max_length=128)
+    password: Password | None = None
 
     @model_validator(mode="after")
     def _login_rules(self) -> "UserCreate":
@@ -39,6 +68,8 @@ class UserCreate(BaseModel):
             raise ValueError("students cannot have a console login")
         if self.login is not None:
             self.login = self.login.lower()
+            if self.password is not None and self.password.lower() == self.login:
+                raise ValueError("password must differ from the login")
         return self
 
 
@@ -56,6 +87,11 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: Password
+
+
 class LoginResponse(BaseModel):
     token: str
     expires_at: datetime
@@ -63,11 +99,15 @@ class LoginResponse(BaseModel):
 
 
 class CardCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     uid: Uid
-    user_id: int
+    user_id: DbId
 
 
 class CardStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     status: CardStatus
 
 
@@ -84,7 +124,7 @@ class CardOut(BaseModel):
 
 class ScanRequest(BaseModel):
     uid: Uid
-    reader_id: str = Field(min_length=1, max_length=64)
+    reader_id: ReaderId = Field(min_length=1, max_length=64)
 
 
 class ScanResult(BaseModel):

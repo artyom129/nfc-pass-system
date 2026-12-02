@@ -10,7 +10,7 @@
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2-D71F00)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)
-![pytest](https://img.shields.io/badge/pytest-48%20tests-0A9EDC?logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-63%20tests-0A9EDC?logo=pytest&logoColor=white)
 ![i18n](https://img.shields.io/badge/UI-EN%20·%20RU%20·%20KZ-c8f25a)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 ![Version](https://img.shields.io/badge/version-0.2-c8f25a)
@@ -151,6 +151,8 @@ Every endpoint except `/auth/login` and `/health` expects `Authorization: Bearer
 |---|---|---|---|
 | `POST` | `/auth/login` | anyone | `{login, password}` → `{token, expires_at, user}`; `401` on a wrong pair |
 | `GET` | `/auth/me` | signed in | The current user, with their current role |
+| `POST` | `/auth/logout` | signed in | Revokes every session of the current user (`204`) |
+| `POST` | `/auth/password` | signed in | `{current_password, new_password}` → new token; other sessions are revoked |
 | `POST` | `/scan` | `admin`, `guard` | Decide for `{uid, reader_id}`; always logs |
 | `GET` | `/events` | `admin`, `guard` | Log; `reader_id`, `decision`, `date_from` (incl.), `date_to` (excl.), `limit` ≤ 200, `offset` |
 | `GET` | `/events/export.csv` | `admin`, `guard` | The same filters, as a CSV file (newest 50 000 rows) |
@@ -160,7 +162,7 @@ Every endpoint except `/auth/login` and `/health` expects `Authorization: Bearer
 | `GET` / `POST` | `/users` | `admin` | List / create people; staff may get `login` + `password` (`409` if the login is taken) |
 | `GET` | `/health` | — | Liveness |
 
-Interactive docs: `http://localhost:8000/docs`.
+Interactive docs: `http://localhost:8000/docs` (turned off when `APP_ENV=production` unless `ENABLE_DOCS=true`).
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8000/auth/login -H "Content-Type: application/json" \
@@ -205,7 +207,7 @@ Set `NEXT_PUBLIC_API_URL` if the API is not at `http://localhost:8000` (see `fro
 **Tests**
 
 ```bash
-cd backend && python -m pytest    # 48 tests
+cd backend && python -m pytest    # 63 tests
 cd frontend && npm run lint && npm run build
 ```
 
@@ -222,13 +224,22 @@ Open `http://localhost:3000` in Chrome on the phone, sign in as `guard`, tap the
 
 ## 🔒 Security notes
 
-The console sits behind a login. Passwords are hashed with scrypt and session tokens are HMAC-SHA256-signed with `SECRET_KEY`, both from the Python standard library with no extra dependencies. A wrong login and a wrong password take the same time to reject, so a response never reveals which logins exist, and the login endpoint is throttled to slow password guessing. Roles are enforced on the server for every request.
+The console sits behind a login. Passwords are hashed with scrypt and session tokens are HMAC-SHA256-signed with a key derived from `SECRET_KEY`, both from the Python standard library with no extra dependencies. Roles are enforced on the server for every request.
 
-A few things are deliberately simple, and worth hardening before this guards a real door:
+- **Sessions can be revoked.** Every token carries the user's `token_version`; signing out (`/auth/logout`) or changing the password bumps it, so stolen or copied tokens stop working at once.
+- **Brute force is throttled twice:** per client IP (all attempts) and per account (failed attempts), so spreading guesses over many IPs doesn't help. A wrong login and a wrong password take the same time to reject.
+- **Strict input:** unknown JSON fields are rejected, gate ids may contain only letters, digits, space, `.`, `_`, `-`, names may not contain control or bidi-override characters, ids are range-checked, and request bodies over 16 KB get `413`. Validation errors never echo the submitted values back, so a password can't leak into a log.
+- **Response headers:** the API sends `Content-Security-Policy: default-src 'none'`, `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, `Cache-Control: no-store` and, in production, HSTS; it hides the `Server` header and never returns stack traces. The frontend sends its own CSP, frame and referrer headers.
+- **CORS** allows only the listed origins, the `GET`/`POST`/`PATCH` methods and the `Authorization`/`Content-Type` headers.
+- **Scans are rate-limited per user** (120 a minute by default), so a stolen session can't flood the log or enumerate UIDs at speed.
+- **Production mode** (`APP_ENV=production`) refuses to start without a ≥ 32-character `SECRET_KEY` and an `ALLOWED_HOSTS` list, rejects `*` in `CORS_ORIGINS`, and turns off `/docs`. Behind a reverse proxy run `uvicorn --proxy-headers --forwarded-allow-ips=<proxy ip>` so throttling sees real client IPs.
+- CI runs `pip-audit` and `npm audit` on every push.
 
-- The token lives in `localStorage`; behind a real domain it belongs in an `HttpOnly` cookie, and the login throttle belongs in a shared store once there is more than one worker.
+Still deliberately simple:
+
+- The token lives in `localStorage`; behind a real domain it belongs in an `HttpOnly` cookie, and the rate limits belong in a shared store (Redis) once there is more than one worker.
 - The demo accounts (`admin` / `guard`) are printed on the sign-in page on purpose. Change them before anything real.
-- The CSV export quotes any cell that would otherwise read as a spreadsheet formula, so names and gate labels stay inert text in Excel. The log itself has no retention policy yet.
+- The CSV export quotes any cell that would otherwise read as a spreadsheet formula. The log itself has no retention policy yet.
 
 ## ⚠️ What this is not
 

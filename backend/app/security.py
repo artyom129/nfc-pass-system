@@ -4,10 +4,12 @@ Passwords: scrypt with a random 16-byte salt, stored as
 `scrypt$<n>$<r>$<p>$<salt b64>$<hash b64>`.
 
 Tokens: `<payload b64url>.<signature b64url>`, where the payload is JSON
-`{"sub": user_id, "exp": unix_seconds}` and the signature is HMAC-SHA256
-over the encoded payload with SECRET_KEY. The role is NOT in the token;
-it is read from the database on every request, so demoting or deleting a
-user takes effect immediately.
+`{"typ": "session", "sub": user_id, "ver": token_version, "iat": .., "exp": ..}`
+and the signature is HMAC-SHA256 over the encoded payload with a key derived
+from SECRET_KEY. The role is NOT in the token; it is read from the database on
+every request, so demoting or deleting a user takes effect immediately.
+`ver` must match `users.token_version`: bumping it (sign-out, password change)
+revokes every token issued before.
 """
 
 import base64
@@ -16,10 +18,21 @@ import hmac
 import json
 import secrets
 import time
+from typing import NamedTuple
 
 from app import config
 
 _N, _R, _P = 2**14, 8, 1
+# Bounds on parameters read back from stored hashes, so a tampered row can't make
+# verification burn unbounded CPU/memory.
+_MAX_N, _MAX_R, _MAX_P = 2**17, 16, 4
+_MAX_TOKEN_LENGTH = 512
+_TOKEN_TYPE = "session"
+
+
+class TokenClaims(NamedTuple):
+    user_id: int
+    version: int
 
 
 def _b64e(raw: bytes) -> str:
@@ -43,39 +56,52 @@ def verify_password(password: str, stored: str | None) -> bool:
         return False
     try:
         scheme, n, r, p, salt, digest = stored.split("$")
-        if scheme != "scrypt":
+        n_i, r_i, p_i = int(n), int(r), int(p)
+        if scheme != "scrypt" or not (0 < n_i <= _MAX_N and 0 < r_i <= _MAX_R and 0 < p_i <= _MAX_P):
             return False
         actual = hashlib.scrypt(
-            password.encode(), salt=_b64d(salt), n=int(n), r=int(r), p=int(p), dklen=len(_b64d(digest))
+            password.encode(), salt=_b64d(salt), n=n_i, r=r_i, p=p_i, dklen=len(_b64d(digest))
         )
     except (ValueError, TypeError):
         return False
     return hmac.compare_digest(actual, _b64d(digest))
 
 
+def _token_key() -> bytes:
+    # Derived per purpose, so the raw SECRET_KEY is never used directly as an HMAC key.
+    return hashlib.sha256(b"nfc-pass/session-token/v1|" + config.SECRET_KEY.encode()).digest()
+
+
 def _sign(payload: str) -> str:
-    return _b64e(hmac.new(config.SECRET_KEY.encode(), payload.encode(), hashlib.sha256).digest())
+    return _b64e(hmac.new(_token_key(), payload.encode(), hashlib.sha256).digest())
 
 
-def create_token(user_id: int, ttl_seconds: int | None = None) -> tuple[str, int]:
+def create_token(user_id: int, version: int = 0, ttl_seconds: int | None = None) -> tuple[str, int]:
     ttl = ttl_seconds if ttl_seconds is not None else config.TOKEN_TTL_HOURS * 3600
-    exp = int(time.time()) + ttl
-    payload = _b64e(json.dumps({"sub": user_id, "exp": exp}, separators=(",", ":")).encode())
+    now = int(time.time())
+    exp = now + ttl
+    claims = {"typ": _TOKEN_TYPE, "sub": user_id, "ver": version, "iat": now, "exp": exp}
+    payload = _b64e(json.dumps(claims, separators=(",", ":")).encode())
     return f"{payload}.{_sign(payload)}", exp
 
 
-def read_token(token: str) -> int | None:
-    """Returns the user id for a valid, unexpired token, otherwise None."""
+def read_token(token: str) -> TokenClaims | None:
+    """Returns the claims of a valid, unexpired session token, otherwise None."""
+    if not token or len(token) > _MAX_TOKEN_LENGTH:
+        return None
     try:
         payload, signature = token.split(".")
     except ValueError:
         return None
-    if not hmac.compare_digest(signature, _sign(payload)):
+    if not hmac.compare_digest(signature.encode(), _sign(payload).encode()):
         return None
     try:
         data = json.loads(_b64d(payload))
-        if int(data["exp"]) < time.time():
+        if data["typ"] != _TOKEN_TYPE:
             return None
-        return int(data["sub"])
+        now = time.time()
+        if int(data["exp"]) < now or int(data["iat"]) > now + 60:
+            return None
+        return TokenClaims(user_id=int(data["sub"]), version=int(data["ver"]))
     except (ValueError, KeyError, TypeError):
         return None

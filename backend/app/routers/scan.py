@@ -1,19 +1,33 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.db import get_db
+from app import config
 from app.deps import require_role
-from app.models import AccessEvent, Card, CardStatus, Decision, Reason, Role
+from app.models import AccessEvent, Card, CardStatus, Decision, Reason, Role, User
+from app.ratelimit import RateLimiter
 from app.schemas import ScanRequest, ScanResult
 
 # The phone scanner is operated by a signed-in guard (or admin).
-router = APIRouter(tags=["scan"], dependencies=[Depends(require_role(Role.admin, Role.guard))])
+router = APIRouter(tags=["scan"])
+
+# Caps scans per signed-in user, so a stolen or buggy session can't flood the log
+# or enumerate card UIDs at speed.
+_scan_limiter = RateLimiter(max_hits=config.SCAN_MAX_PER_MINUTE, window_seconds=60)
 
 
 @router.post("/scan", response_model=ScanResult)
-def scan(body: ScanRequest, db: Session = Depends(get_db)) -> ScanResult:
+def scan(
+    body: ScanRequest,
+    user: User = Depends(require_role(Role.admin, Role.guard)),
+    db: Session = Depends(get_db),
+) -> ScanResult:
     """Decides whether a card may pass and always records the attempt."""
+    if not _scan_limiter.check(str(user.id)):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, detail="too many scans; slow down", headers={"Retry-After": "60"}
+        )
     card = db.scalar(select(Card).options(joinedload(Card.user)).where(Card.uid == body.uid))
 
     if card is None:

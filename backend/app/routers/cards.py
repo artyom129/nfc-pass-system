@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
@@ -47,7 +49,7 @@ def create_card(body: CardCreate, db: Session = Depends(get_db)) -> CardOut:
 
 
 @router.patch("/{card_id}", response_model=CardOut)
-def update_card_status(card_id: int, body: CardStatusUpdate, db: Session = Depends(get_db)) -> CardOut:
+def update_card_status(card_id: Annotated[int, Path(gt=0, le=2**31 - 1)], body: CardStatusUpdate, db: Session = Depends(get_db)) -> CardOut:
     card = db.get(Card, card_id, options=[joinedload(Card.user)])
     if card is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="card not found")

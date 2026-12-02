@@ -33,7 +33,7 @@ def _csv_safe(value: str) -> str:
 
 @dataclass
 class EventFilters:
-    reader_id: str | None = None
+    reader_id: str | None = Query(default=None, max_length=64)
     decision: Decision | None = None
     date_from: datetime | None = Query(default=None, description="Inclusive, ISO 8601")
     date_to: datetime | None = Query(default=None, description="Exclusive, ISO 8601")
@@ -100,7 +100,10 @@ def export_events(filters: EventFilters = Depends(), db: Session = Depends(get_d
     return Response(
         content="﻿" + buf.getvalue(),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="access-log.csv"'},
+        headers={
+            "Content-Disposition": 'attachment; filename="access-log.csv"',
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 

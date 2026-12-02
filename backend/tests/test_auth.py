@@ -83,11 +83,11 @@ def test_duplicate_login_conflicts(client):
     assert client.post("/users", json=body, headers=ADMIN).status_code == 409
 
 
-def test_login_rate_limited_after_many_attempts(client):
-    # The 11th attempt from the same client within the window is blocked.
+def test_login_rate_limited_per_ip(client):
+    # Different (unknown) logins, so only the per-IP limit can trigger: 11th attempt is blocked.
     statuses = [
-        client.post("/auth/login", json={"login": "admin", "password": "nope"}).status_code
-        for _ in range(11)
+        client.post("/auth/login", json={"login": f"nobody{i}", "password": "nope"}).status_code
+        for i in range(11)
     ]
     assert statuses[:10] == [401] * 10
     assert statuses[10] == 429
@@ -95,12 +95,58 @@ def test_login_rate_limited_after_many_attempts(client):
     assert client.post("/auth/login", json={"login": "admin", "password": "admin-pass"}).status_code == 429
 
 
-def test_successful_login_clears_the_limiter(client):
-    for _ in range(9):
+def test_account_locked_after_failed_attempts(client):
+    # Failures count per account, whatever IP they come from.
+    for _ in range(5):
+        assert client.post("/auth/login", json={"login": "admin", "password": "nope"}).status_code == 401
+    r = client.post("/auth/login", json={"login": "ADMIN", "password": "admin-pass"})
+    assert r.status_code == 429 and "retry-after" in r.headers
+    # Other accounts are unaffected.
+    assert client.post("/auth/login", json={"login": "guard", "password": "guard-pass"}).status_code == 200
+
+
+def test_successful_login_clears_the_limiters(client):
+    for _ in range(4):
         client.post("/auth/login", json={"login": "admin", "password": "nope"})
     assert client.post("/auth/login", json={"login": "admin", "password": "admin-pass"}).status_code == 200
-    # Counter was reset, so new wrong attempts are allowed again.
-    assert client.post("/auth/login", json={"login": "admin", "password": "nope"}).status_code == 401
+    for _ in range(4):
+        assert client.post("/auth/login", json={"login": "admin", "password": "nope"}).status_code == 401
+
+
+def test_logout_revokes_tokens(client):
+    token = client.post("/auth/login", json={"login": "guard", "password": "guard-pass"}).json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.get("/auth/me", headers=headers).status_code == 200
+    assert client.post("/auth/logout", headers=headers).status_code == 204
+    assert client.get("/auth/me", headers=headers).status_code == 401
+    assert client.get("/events", headers=GUARD).status_code == 401  # every session of that user
+    # Signing in again works.
+    assert client.post("/auth/login", json={"login": "guard", "password": "guard-pass"}).status_code == 200
+
+
+def test_change_password(client):
+    token = client.post("/auth/login", json={"login": "guard", "password": "guard-pass"}).json()["token"]
+    old = {"Authorization": f"Bearer {token}"}
+    bad = client.post("/auth/password", json={"current_password": "wrong", "new_password": "new-pass-123"}, headers=old)
+    assert bad.status_code == 400
+    r = client.post("/auth/password", json={"current_password": "guard-pass", "new_password": "new-pass-123"}, headers=old)
+    assert r.status_code == 200
+    assert client.get("/auth/me", headers=old).status_code == 401  # old session revoked
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {r.json()['token']}"}).status_code == 200
+    assert client.post("/auth/login", json={"login": "guard", "password": "guard-pass"}).status_code == 401
+    assert client.post("/auth/login", json={"login": "guard", "password": "new-pass-123"}).status_code == 200
+
+
+def test_password_equal_to_login_is_rejected(client):
+    body = {"name": "G", "role": "guard", "login": "longlogin", "password": "LongLogin"}
+    assert client.post("/users", json=body, headers=ADMIN).status_code == 422
+
+
+def test_validation_errors_do_not_echo_passwords(client):
+    r = client.post("/users", json={"name": "G", "role": "guard", "login": "x1x", "password": "secret-pw-1", "extra": 1},
+                    headers=ADMIN)
+    assert r.status_code == 422
+    assert "secret-pw-1" not in r.text
 
 
 def test_password_hashing_roundtrip():
@@ -114,7 +160,15 @@ def test_password_hashing_roundtrip():
 
 
 def test_token_roundtrip():
-    token, _ = create_token(42)
-    assert read_token(token) == 42
+    token, _ = create_token(42, version=3)
+    claims = read_token(token)
+    assert claims is not None and claims.user_id == 42 and claims.version == 3
     assert read_token(token + "x") is None
     assert read_token("no-dot") is None
+    assert read_token("a" * 2000) is None
+    assert read_token(create_token(42, ttl_seconds=-1)[0]) is None  # expired
+
+
+def test_tampered_password_hash_params_are_refused():
+    salt_and_hash = hash_password("x").split("$", 4)[4]
+    assert not verify_password("x", f"scrypt${2**30}$8$1${salt_and_hash}")

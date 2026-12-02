@@ -33,8 +33,8 @@ def test_export_csv_respects_filters(client, card):
 
 
 def test_export_csv_neutralizes_formula_injection(client):
-    # A person's name and a guard-chosen gate are attacker-controllable; neither must
-    # leave the export as a live spreadsheet formula.
+    # A person's name is attacker-controllable; it must not leave the export as a live
+    # spreadsheet formula. (Gate ids can't start with a formula character at all.)
     import csv as _csv
     import io as _io
 
@@ -42,14 +42,12 @@ def test_export_csv_neutralizes_formula_injection(client):
     r = client.post("/users", json={"name": evil_name, "role": "student"}, headers=ADMIN)
     uid = "04C5F00001"
     client.post("/cards", json={"uid": uid, "user_id": r.json()["id"]}, headers=ADMIN)
-    client.post("/scan", json={"uid": uid, "reader_id": "+SUM(1+1)"}, headers=GUARD)
+    client.post("/scan", json={"uid": uid, "reader_id": "gate-1"}, headers=GUARD)
 
     rows = list(_csv.reader(_io.StringIO(client.get("/events/export.csv", headers=GUARD).content.decode("utf-8-sig"))))
     data = rows[1]  # one event
-    gate, person = data[1], data[3]
+    person = data[3]
     assert person == "'" + evil_name  # quote-prefixed, so Excel shows it as text
-    assert gate == "'+SUM(1+1)"
-    assert not person.startswith("=") and not gate.startswith(("+", "=", "-", "@"))
 
 
 def test_events_available_to_guard(client):

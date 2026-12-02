@@ -97,6 +97,9 @@ async function request(path: string, opts: RequestOptions): Promise<Response> {
     res = await fetch(url, {
       method: opts.method ?? "GET",
       headers,
+      credentials: "omit",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     });
   } catch {
@@ -109,7 +112,9 @@ async function request(path: string, opts: RequestOptions): Promise<Response> {
 }
 
 export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  return (await (await request(path, opts)).json()) as T;
+  const res = await request(path, opts);
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
 }
 
 /** Downloads a file from the API (auth header included) and saves it in the browser. */

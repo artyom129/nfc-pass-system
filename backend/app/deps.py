@@ -15,9 +15,9 @@ def current_user(
     creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: Session = Depends(get_db),
 ) -> User:
-    user_id = read_token(creds.credentials) if creds else None
-    user = db.get(User, user_id) if user_id is not None else None
-    if user is None or user.login is None:
+    claims = read_token(creds.credentials) if creds else None
+    user = db.get(User, claims.user_id) if claims is not None else None
+    if user is None or user.login is None or user.password_hash is None or user.token_version != claims.version:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="not signed in or session expired",

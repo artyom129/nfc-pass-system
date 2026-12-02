@@ -83,9 +83,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setExpired(false);
   }, []);
 
+  const signOut = useCallback(() => {
+    // Revoke the session on the server too, so a copied token stops working.
+    // Clear local state regardless of whether the request succeeds.
+    api<void>("/auth/logout", { method: "POST" }).catch(() => {});
+    end(false);
+  }, [end]);
+
   const value = useMemo<AuthValue>(
-    () => ({ ready, user: session?.user ?? null, expired, signIn, signOut: () => end(false) }),
-    [ready, session, expired, signIn, end],
+    () => ({ ready, user: session?.user ?? null, expired, signIn, signOut }),
+    [ready, session, expired, signIn, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
