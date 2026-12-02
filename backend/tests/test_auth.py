@@ -5,7 +5,7 @@ from tests.conftest import ADMIN, GUARD
 
 
 def test_login_returns_token_that_works(client):
-    r = client.post("/auth/login", json={"login": "Admin", "password": "admin-pass"})
+    r = client.post("/auth/login", json={"login": "Admin", "password": "admin-pass", "session": "bearer"})
     assert r.status_code == 200
     body = r.json()
     assert body["user"] == {"id": 1, "name": "Admin", "role": "admin", "login": "admin"}
@@ -72,7 +72,7 @@ def test_admin_creates_guard_who_can_sign_in(client):
     assert r.status_code == 201
     assert r.json()["login"] == "night.guard"
 
-    login = client.post("/auth/login", json={"login": "night.guard", "password": "s3cret-pass"})
+    login = client.post("/auth/login", json={"login": "night.guard", "password": "s3cret-pass", "session": "bearer"})
     assert login.status_code == 200
     token = login.json()["token"]
     assert client.get("/events", headers={"Authorization": f"Bearer {token}"}).status_code == 200
@@ -114,7 +114,7 @@ def test_successful_login_clears_the_limiters(client):
 
 
 def test_logout_revokes_tokens(client):
-    token = client.post("/auth/login", json={"login": "guard", "password": "guard-pass"}).json()["token"]
+    token = client.post("/auth/login", json={"login": "guard", "password": "guard-pass", "session": "bearer"}).json()["token"]
     headers = {"Authorization": f"Bearer {token}"}
     assert client.get("/auth/me", headers=headers).status_code == 200
     assert client.post("/auth/logout", headers=headers).status_code == 204
@@ -125,7 +125,7 @@ def test_logout_revokes_tokens(client):
 
 
 def test_change_password(client):
-    token = client.post("/auth/login", json={"login": "guard", "password": "guard-pass"}).json()["token"]
+    token = client.post("/auth/login", json={"login": "guard", "password": "guard-pass", "session": "bearer"}).json()["token"]
     old = {"Authorization": f"Bearer {token}"}
     bad = client.post("/auth/password", json={"current_password": "wrong", "new_password": "new-pass-123"}, headers=old)
     assert bad.status_code == 400

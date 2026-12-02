@@ -3,7 +3,7 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000
 export type Role = "student" | "guard" | "admin";
 export type CardStatus = "active" | "blocked";
 export type Decision = "allow" | "deny";
-export type Reason = "ok" | "unknown_card" | "blocked";
+export type Reason = "ok" | "unknown_card" | "blocked" | "passback" | "suspect_clone";
 
 export interface User {
   id: number;
@@ -12,8 +12,9 @@ export interface User {
   login: string | null;
 }
 
-export interface LoginResponse {
-  token: string;
+/** Login and /auth/session reply. The session itself is an HttpOnly cookie JS never sees. */
+export interface SessionInfo {
+  csrf_token: string;
   expires_at: string;
   user: User;
 }
@@ -62,12 +63,14 @@ export class ApiError extends Error {
   }
 }
 
-// The session token is held here (set by AuthProvider) so every call sends it.
-let authToken: string | null = null;
+// The session lives in an HttpOnly cookie the browser attaches by itself; page scripts can't
+// read it, so an XSS can't steal it. State-changing calls also carry this CSRF token, which
+// is kept only in memory and re-fetched from /auth/session after a reload.
+let csrfToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
-export function setAuthToken(token: string | null) {
-  authToken = token;
+export function setCsrfToken(token: string | null) {
+  csrfToken = token;
 }
 
 export function setUnauthorizedHandler(handler: (() => void) | null) {
@@ -90,14 +93,15 @@ async function request(path: string, opts: RequestOptions): Promise<Response> {
 
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
-  if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+  const method = opts.method ?? "GET";
+  if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
 
   let res: Response;
   try {
     res = await fetch(url, {
-      method: opts.method ?? "GET",
+      method,
       headers,
-      credentials: "omit",
+      credentials: "include",
       cache: "no-store",
       referrerPolicy: "no-referrer",
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
@@ -106,7 +110,7 @@ async function request(path: string, opts: RequestOptions): Promise<Response> {
     throw new ApiError(0, `Cannot reach the API at ${API_URL}`);
   }
 
-  if (res.status === 401 && authToken) onUnauthorized?.();
+  if (res.status === 401 && csrfToken) onUnauthorized?.();
   if (!res.ok) throw new ApiError(res.status, `Request failed with status ${res.status}`);
   return res;
 }

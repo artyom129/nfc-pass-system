@@ -7,7 +7,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
 from app import config
-from app.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
+from app.middleware import BodySizeLimitMiddleware, OriginCheckMiddleware, SecurityHeadersMiddleware
 from app.routers import auth, cards, events, scan, users
 
 log = logging.getLogger("app")
@@ -27,11 +27,12 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.CORS_ORIGINS,
-        allow_credentials=False,  # auth is a bearer header, not cookies
+        allow_credentials=True,  # the console's session is an HttpOnly cookie
         allow_methods=["GET", "POST", "PATCH"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
         max_age=600,
     )
+    app.add_middleware(OriginCheckMiddleware, allowed_origins=config.CORS_ORIGINS)
     app.add_middleware(SecurityHeadersMiddleware, hsts=config.ENABLE_HSTS)
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=config.MAX_BODY_BYTES)
     if config.ALLOWED_HOSTS:

@@ -1,6 +1,7 @@
 import re
+import unicodedata
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
@@ -82,9 +83,18 @@ class UserOut(BaseModel):
     login: str | None
 
 
+def normalize_login(value: str) -> str:
+    # NFKC folds look-alikes such as fullwidth `ａｄｍｉｎ` into `admin`, so one account
+    # can't be attacked under several spellings that dodge the per-account limit.
+    return unicodedata.normalize("NFKC", value).strip().lower()
+
+
 class LoginRequest(BaseModel):
-    login: str = Field(min_length=1, max_length=64)
+    login: Annotated[str, Field(min_length=1, max_length=64), AfterValidator(normalize_login)]
     password: str = Field(min_length=1, max_length=128)
+    # `cookie` (default, the web console): HttpOnly cookie + CSRF token, no token in the body.
+    # `bearer` (scripts, curl): the token comes back in the body for an Authorization header.
+    session: Literal["cookie", "bearer"] = "cookie"
 
 
 class PasswordChange(BaseModel):
@@ -93,9 +103,16 @@ class PasswordChange(BaseModel):
 
 
 class LoginResponse(BaseModel):
-    token: str
+    token: str | None = None
+    csrf_token: str | None = None
     expires_at: datetime
     user: UserOut
+
+
+class SessionInfo(BaseModel):
+    user: UserOut
+    csrf_token: str | None
+    expires_at: datetime
 
 
 class CardCreate(BaseModel):

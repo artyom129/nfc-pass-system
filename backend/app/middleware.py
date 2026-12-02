@@ -112,3 +112,41 @@ class BodySizeLimitMiddleware:
         except _TooLarge:
             if not started:
                 await self._reject(send)
+
+
+class OriginCheckMiddleware:
+    """Second CSRF layer: refuses state-changing requests a browser sends from a foreign site.
+
+    Uses the Fetch Metadata header `Sec-Fetch-Site` (every modern browser sends it) and,
+    when present, `Origin`. Requests with neither — curl, scripts, the test client — are
+    not from a browser page and pass; they still need a valid session.
+    """
+
+    _SAFE = frozenset({"GET", "HEAD", "OPTIONS"})
+
+    def __init__(self, app: ASGIApp, allowed_origins: list[str]) -> None:
+        self.app = app
+        self.allowed = {o.rstrip("/") for o in allowed_origins}
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] in self._SAFE:
+            await self.app(scope, receive, send)
+            return
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        fetch_site = headers.get("sec-fetch-site")
+        origin = headers.get("origin")
+        bad = fetch_site == "cross-site" and (origin is None or origin.rstrip("/") not in self.allowed)
+        if origin is not None and origin != "null" and origin.rstrip("/") not in self.allowed:
+            bad = True
+        if origin == "null":  # sandboxed iframes, file:// pages, some redirects
+            bad = True
+        if bad:
+            body = json.dumps({"detail": "cross-site request refused"}).encode()
+            await send({
+                "type": "http.response.start",
+                "status": 403,
+                "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())],
+            })
+            await send({"type": "http.response.body", "body": body})
+            return
+        await self.app(scope, receive, send)

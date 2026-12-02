@@ -1,18 +1,15 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { api, LoginResponse, Role, setAuthToken, setUnauthorizedHandler, User } from "./api";
+import { api, Role, SessionInfo, setCsrfToken, setUnauthorizedHandler, User } from "./api";
 
-const STORAGE_KEY = "nfc-pass.session";
-
-interface Session {
-  token: string;
-  expires_at: string;
-  user: User;
-}
+// Only a "someone was signed in here" marker, so we can say "session ended" after a reload.
+// No token or personal data is kept in storage: the session is an HttpOnly cookie.
+const MARKER_KEY = "nfc-pass.signed-in";
+const LEGACY_KEY = "nfc-pass.session"; // v0.2 kept the bearer token here
 
 interface AuthValue {
-  /** false until the stored session has been read and checked. */
+  /** false until the server has said whether we are signed in. */
   ready: boolean;
   user: User | null;
   /** true when the last session ended because the server rejected it. */
@@ -23,76 +20,68 @@ interface AuthValue {
 
 const AuthContext = createContext<AuthValue | null>(null);
 
-function readStored(): Session | null {
+function marker(on: boolean | null): boolean {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const s = JSON.parse(raw) as Session;
-    return new Date(s.expires_at).getTime() > Date.now() ? s : null;
+    if (on === true) localStorage.setItem(MARKER_KEY, "1");
+    else if (on === false) localStorage.removeItem(MARKER_KEY);
+    return localStorage.getItem(MARKER_KEY) === "1";
   } catch {
-    return null;
-  }
-}
-
-function store(s: Session | null) {
-  try {
-    if (s) localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-    else localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // storage unavailable: the session lasts until the tab closes
+    return false;
   }
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [expired, setExpired] = useState(false);
 
+  const start = useCallback((s: SessionInfo) => {
+    setCsrfToken(s.csrf_token);
+    setUser(s.user);
+    setExpired(false);
+    marker(true);
+  }, []);
+
   const end = useCallback((becauseExpired: boolean) => {
-    setAuthToken(null);
-    store(null);
-    setSession(null);
+    setCsrfToken(null);
+    setUser(null);
     setExpired(becauseExpired);
+    marker(false);
   }, []);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => end(true));
-    const stored = readStored();
-    if (!stored) {
-      setReady(true);
-      return;
+    try {
+      localStorage.removeItem(LEGACY_KEY);
+    } catch {
+      // storage unavailable
     }
-    setAuthToken(stored.token);
-    // Re-read the user: their role may have changed since they signed in.
-    api<User>("/auth/me")
-      .then((user) => {
-        const fresh = { ...stored, user };
-        store(fresh);
-        setSession(fresh);
-      })
-      .catch(() => end(true))
+    setUnauthorizedHandler(() => end(true));
+    const hadSession = marker(null);
+    // Ask the server: the cookie may still be valid, and the role may have changed.
+    api<SessionInfo>("/auth/session")
+      .then(start)
+      .catch(() => end(hadSession))
       .finally(() => setReady(true));
     return () => setUnauthorizedHandler(null);
-  }, [end]);
+  }, [start, end]);
 
-  const signIn = useCallback(async (login: string, password: string) => {
-    const res = await api<LoginResponse>("/auth/login", { method: "POST", body: { login, password } });
-    setAuthToken(res.token);
-    store(res);
-    setSession(res);
-    setExpired(false);
-  }, []);
+  const signIn = useCallback(
+    async (login: string, password: string) => {
+      start(await api<SessionInfo>("/auth/login", { method: "POST", body: { login, password } }));
+    },
+    [start],
+  );
 
   const signOut = useCallback(() => {
-    // Revoke the session on the server too, so a copied token stops working.
-    // Clear local state regardless of whether the request succeeds.
-    api<void>("/auth/logout", { method: "POST" }).catch(() => {});
-    end(false);
+    // Revokes every session on the server and clears the cookie; local state ends regardless.
+    api<void>("/auth/logout", { method: "POST" })
+      .catch(() => {})
+      .finally(() => end(false));
   }, [end]);
 
   const value = useMemo<AuthValue>(
-    () => ({ ready, user: session?.user ?? null, expired, signIn, signOut }),
-    [ready, session, expired, signIn, signOut],
+    () => ({ ready, user, expired, signIn, signOut }),
+    [ready, user, expired, signIn, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

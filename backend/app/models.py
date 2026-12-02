@@ -27,6 +27,10 @@ class Reason(str, enum.Enum):
     ok = "ok"
     unknown_card = "unknown_card"
     blocked = "blocked"
+    # Same card allowed at the same gate moments ago: handed back over the turnstile.
+    passback = "passback"
+    # Same card allowed at another gate moments ago: two copies of the UID in use.
+    suspect_clone = "suspect_clone"
 
 
 def _enum(cls: type[enum.Enum], name: str) -> Enum:

@@ -7,11 +7,11 @@ from sqlalchemy.orm import Session
 
 from app import config
 from app.db import get_db
-from app.deps import current_user
+from app.deps import current_claims, current_user
 from app.models import User
 from app.ratelimit import RateLimiter
-from app.schemas import LoginRequest, LoginResponse, PasswordChange, UserOut
-from app.security import create_token, hash_password, verify_password
+from app.schemas import LoginRequest, LoginResponse, PasswordChange, SessionInfo, UserOut
+from app.security import TokenClaims, create_token, csrf_token, hash_password, verify_password
 
 log = logging.getLogger("app.auth")
 
@@ -33,10 +33,39 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-@router.post("/login", response_model=LoginResponse)
-def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)) -> LoginResponse:
+def _set_cookie(response: Response, token: str, exp: int) -> None:
+    response.set_cookie(
+        config.COOKIE_NAME,
+        token,
+        max_age=max(0, exp - int(datetime.now(timezone.utc).timestamp())),
+        path="/",
+        httponly=True,  # page scripts (and any injected XSS) can't read the session
+        secure=config.COOKIE_SECURE,
+        samesite=config.COOKIE_SAMESITE,  # type: ignore[arg-type]
+    )
+
+
+def _clear_cookie(response: Response) -> None:
+    response.delete_cookie(
+        config.COOKIE_NAME, path="/", httponly=True, secure=config.COOKIE_SECURE,
+        samesite=config.COOKIE_SAMESITE,  # type: ignore[arg-type]
+    )
+
+
+def _issue(user: User, response: Response, mode: str) -> LoginResponse:
+    token, exp = create_token(user.id, user.token_version)
+    expires_at = datetime.fromtimestamp(exp, tz=timezone.utc)
+    out = UserOut.model_validate(user)
+    if mode == "bearer":
+        return LoginResponse(token=token, expires_at=expires_at, user=out)
+    _set_cookie(response, token, exp)
+    return LoginResponse(csrf_token=csrf_token(token), expires_at=expires_at, user=out)
+
+
+@router.post("/login", response_model=LoginResponse, response_model_exclude_none=True)
+def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)) -> LoginResponse:
     ip = client_ip(request)
-    account = body.login.strip().lower()
+    account = body.login
     if not _login_limiter.check(ip) or _account_limiter.is_blocked(account):
         log.warning("login throttled ip=%s login=%r", ip, account)
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=_TOO_MANY, headers={"Retry-After": "60"})
@@ -50,13 +79,8 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)) -
 
     _login_limiter.reset(ip)
     _account_limiter.reset(account)
-    log.info("login ok ip=%s user_id=%s", ip, user.id)
-    token, exp = create_token(user.id, user.token_version)
-    return LoginResponse(
-        token=token,
-        expires_at=datetime.fromtimestamp(exp, tz=timezone.utc),
-        user=UserOut.model_validate(user),
-    )
+    log.info("login ok ip=%s user_id=%s mode=%s", ip, user.id, body.session)
+    return _issue(user, response, body.session)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -64,13 +88,33 @@ def logout(user: User = Depends(current_user), db: Session = Depends(get_db)) ->
     """Ends every session of this user (tokens are stateless, so all are revoked at once)."""
     user.token_version += 1
     db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    _clear_cookie(response)
+    return response
 
 
-@router.post("/password", response_model=LoginResponse)
+@router.get("/session", response_model=SessionInfo)
+def session(
+    request: Request,
+    claims_and_token: tuple[TokenClaims, str] = Depends(current_claims),
+    user: User = Depends(current_user),
+) -> SessionInfo:
+    """The console calls this on load: who is signed in, and the CSRF token for this session."""
+    claims, token = claims_and_token
+    from_cookie = request.cookies.get(config.COOKIE_NAME) == token
+    return SessionInfo(
+        user=UserOut.model_validate(user),
+        csrf_token=csrf_token(token) if from_cookie else None,
+        expires_at=datetime.fromtimestamp(claims.expires, tz=timezone.utc),
+    )
+
+
+@router.post("/password", response_model=LoginResponse, response_model_exclude_none=True)
 def change_password(
     body: PasswordChange,
     request: Request,
+    response: Response,
+    claims_and_token: tuple[TokenClaims, str] = Depends(current_claims),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> LoginResponse:
@@ -87,12 +131,9 @@ def change_password(
     user.token_version += 1
     db.commit()
     log.info("password changed ip=%s user_id=%s", client_ip(request), user.id)
-    token, exp = create_token(user.id, user.token_version)
-    return LoginResponse(
-        token=token,
-        expires_at=datetime.fromtimestamp(exp, tz=timezone.utc),
-        user=UserOut.model_validate(user),
-    )
+    _, token = claims_and_token
+    mode = "cookie" if request.cookies.get(config.COOKIE_NAME) == token else "bearer"
+    return _issue(user, response, mode)
 
 
 @router.get("/me", response_model=UserOut)

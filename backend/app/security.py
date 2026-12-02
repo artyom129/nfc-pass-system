@@ -33,6 +33,7 @@ _TOKEN_TYPE = "session"
 class TokenClaims(NamedTuple):
     user_id: int
     version: int
+    expires: int
 
 
 def _b64e(raw: bytes) -> str:
@@ -102,6 +103,25 @@ def read_token(token: str) -> TokenClaims | None:
         now = time.time()
         if int(data["exp"]) < now or int(data["iat"]) > now + 60:
             return None
-        return TokenClaims(user_id=int(data["sub"]), version=int(data["ver"]))
+        return TokenClaims(user_id=int(data["sub"]), version=int(data["ver"]), expires=int(data["exp"]))
     except (ValueError, KeyError, TypeError):
         return None
+
+
+def _csrf_key() -> bytes:
+    return hashlib.sha256(b"nfc-pass/csrf/v1|" + config.SECRET_KEY.encode()).digest()
+
+
+def csrf_token(session_token: str) -> str:
+    """CSRF token bound to one session token (stateless, signed-double-submit style).
+
+    The browser can't read the HttpOnly session cookie, so a page on another site
+    can't compute this value; only our console gets it from the API in a JSON body.
+    """
+    return _b64e(hmac.new(_csrf_key(), session_token.encode(), hashlib.sha256).digest())
+
+
+def check_csrf(session_token: str, presented: str | None) -> bool:
+    if not presented or len(presented) > 128:
+        return False
+    return hmac.compare_digest(presented.encode(), csrf_token(session_token).encode())

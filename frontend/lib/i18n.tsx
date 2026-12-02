@@ -51,7 +51,13 @@ const en = {
   roles: { student: "Student", guard: "Guard", admin: "Admin" },
   status: { active: "Active", blocked: "Blocked" },
   decision: { allow: "Allowed", deny: "Denied" },
-  reason: { ok: "Access granted", unknown_card: "Unknown card", blocked: "Card is blocked" },
+  reason: {
+    ok: "Access granted",
+    unknown_card: "Unknown card",
+    blocked: "Card is blocked",
+    passback: "Already passed here",
+    suspect_clone: "Possible cloned card",
+  },
   overview: {
     title: "Overview",
     subtitle: "What happened at the gates today, and what to do next.",
@@ -217,7 +223,13 @@ const ru: Dict = {
   roles: { student: "Студент", guard: "Охрана", admin: "Администратор" },
   status: { active: "Активна", blocked: "Заблокирована" },
   decision: { allow: "Пропущен", deny: "Отказ" },
-  reason: { ok: "Доступ разрешён", unknown_card: "Неизвестная карта", blocked: "Карта заблокирована" },
+  reason: {
+    ok: "Доступ разрешён",
+    unknown_card: "Неизвестная карта",
+    blocked: "Карта заблокирована",
+    passback: "Уже прошла здесь",
+    suspect_clone: "Возможен клон карты",
+  },
   overview: {
     title: "Обзор",
     subtitle: "Что происходило на проходной сегодня и что делать дальше.",
@@ -381,7 +393,13 @@ const kk: Dict = {
   roles: { student: "Студент", guard: "Күзетші", admin: "Әкімші" },
   status: { active: "Белсенді", blocked: "Бұғатталған" },
   decision: { allow: "Өткізілді", deny: "Бас тартылды" },
-  reason: { ok: "Кіруге рұқсат", unknown_card: "Белгісіз карта", blocked: "Карта бұғатталған" },
+  reason: {
+    ok: "Кіруге рұқсат",
+    unknown_card: "Белгісіз карта",
+    blocked: "Карта бұғатталған",
+    passback: "Осы жерден өтіп қойған",
+    suspect_clone: "Карта көшірмесі болуы мүмкін",
+  },
   overview: {
     title: "Шолу",
     subtitle: "Бүгін өткізу пунктінде не болды және келесі қадам қандай.",
